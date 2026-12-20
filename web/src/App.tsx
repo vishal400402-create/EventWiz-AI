@@ -227,9 +227,25 @@ function parseGuestCsv(input:string) {
 }
 function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[];refresh:()=>Promise<void>;toast:(x:string)=>void}) {
   const [open,setOpen]=useState(false),[eventId,setEventId]=useState(events[0]?.id||''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[source,setSource]=useState(''),[search,setSearch]=useState(''),[filterEvent,setFilterEvent]=useState('all'),[importing,setImporting]=useState(false);
+  const [rows,setRows]=useState<Guest[]>(guests),[total,setTotal]=useState(guests.length),[page,setPage]=useState(1),[loading,setLoading]=useState(false);
+  const pageSize=25;
+  const loadPage=async()=>{
+    setLoading(true);
+    try{
+      const params=new URLSearchParams({page:String(page)});
+      if(search.trim())params.set('q',search.trim());
+      if(filterEvent!=='all')params.set('eventId',filterEvent);
+      const result=await api<{items:Guest[];total:number}>(`/api/guests?${params.toString()}`);
+      setRows(result.items||[]);setTotal(result.total||0);
+    }catch(e){toast(e instanceof Error?e.message:'Could not load guests.');}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void loadPage();},[page,search,filterEvent]);
   const add=async()=>{
     if(!eventId){toast('Create an event before adding guests.');return;}
-    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');await refresh();toast('Guest saved. Consent status is recorded.');}
+    if(name.trim().length<1||!/^\\+[1-9]\\d{7,14}$/.test(phone.trim())){toast('Enter a guest name and phone in international format, e.g. +919876543210.');return;}
+    if(consent&&source.trim().length<2){toast('Add where or how the guest gave consent.');return;}
+    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');setPage(1);await refresh();toast('Guest saved. Consent status is recorded.');}
     catch(e){toast(e instanceof Error?e.message:'Could not save guest');}
   };
   const importFile=async(file?:File)=>{
@@ -237,27 +253,29 @@ function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[]
     if(!eventId){toast('Select an event before importing guests.');return;}
     setImporting(true);
     try{
-      const rows=parseGuestCsv(await file.text());
-      if(rows.length>500)throw new Error('Import is limited to 500 guests per file.');
-      const result=await api<{added:number;skipped:number}>('/api/guests/import',{method:'POST',body:JSON.stringify({event_id:eventId,rows})});
-      await refresh();toast(`Imported ${result.added} guests; skipped ${result.skipped} duplicates.`);
+      const imported=parseGuestCsv(await file.text());
+      if(imported.length>500)throw new Error('Import is limited to 500 guests per file.');
+      const result=await api<{added:number;skipped:number}>('/api/guests/import',{method:'POST',body:JSON.stringify({event_id:eventId,rows:imported})});
+      setPage(1);await refresh();await loadPage();toast(`Imported ${result.added} guests; skipped ${result.skipped} duplicates.`);
     }catch(e){toast(e instanceof Error?e.message:'Could not import CSV.');}
     finally{setImporting(false);}
   };
-  const visible=guests.filter(g=>(filterEvent==='all'||g.event_id===filterEvent)&&(`${g.name} ${g.phone}`.toLowerCase().includes(search.toLowerCase())));
   const updateRsvp=async(g:Guest,rsvp:string)=>{
-    try{await api(`/api/guests/${g.id}`,{method:'PATCH',body:JSON.stringify({rsvp})});await refresh();toast('RSVP updated.');}
+    try{await api(`/api/guests/${g.id}`,{method:'PATCH',body:JSON.stringify({rsvp})});await loadPage();await refresh();toast('RSVP updated.');}
     catch(e){toast(e instanceof Error?e.message:'Could not update RSVP.');}
   };
+  const pages=Math.max(1,Math.ceil(total/pageSize));
   return <>
-    <section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><div className="header-actions"><label className="primary" style={{cursor:'pointer'}}>{importing?'Importing…':'Import CSV'}<input type="file" accept=".csv,text/csv" disabled={importing||!events.length} style={{display:'none'}} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label><button className="primary" disabled={!events.length} onClick={()=>setOpen(true)}>+ Add guest</button></div></section>
+    <section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><div className="header-actions"><label>Import into <select aria-label="Event for CSV import" value={eventId} onChange={e=>setEventId(e.target.value)} disabled={!events.length}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label className="primary" style={{cursor:'pointer'}}>{importing?'Importing…':'Import CSV'}<input type="file" accept=".csv,text/csv" disabled={importing||!events.length} style={{display:'none'}} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label><button className="primary" disabled={!events.length} onClick={()=>setOpen(true)}>+ Add guest</button></div></section>
     <section className="panel table-wrap">
-      <div className="panelhead"><h3>Guest list</h3><span>{visible.length} of {guests.length} guests</span></div>
-      <div className="header-actions" style={{padding:'0 18px 16px'}}><input aria-label="Search guests" placeholder="Search name or phone" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filter by event" value={filterEvent} onChange={e=>setFilterEvent(e.target.value)}><option value="all">All events</option>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+      <div className="panelhead"><h3>Guest list</h3><span>{total} guests · Page {page} of {pages}</span></div>
+      <div className="header-actions" style={{padding:'0 18px 16px'}}><input aria-label="Search guests" placeholder="Search name or phone" value={search} onChange={e=>{setPage(1);setSearch(e.target.value);}}/><select aria-label="Filter by event" value={filterEvent} onChange={e=>{setPage(1);setFilterEvent(e.target.value);}}><option value="all">All events</option>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
       <table><thead><tr><th>Guest</th><th>Event</th><th>RSVP</th><th>Messaging permission</th></tr></thead><tbody>
-        {visible.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><select aria-label={`RSVP for ${g.name}`} value={g.rsvp} onChange={e=>updateRsvp(g,e.target.value)}>{['Pending','Attending','Not Attending','Maybe'].map(x=><option key={x}>{x}</option>)}</select></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}
+        {rows.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><select aria-label={`RSVP for ${g.name}`} value={g.rsvp} onChange={e=>updateRsvp(g,e.target.value)}>{['Pending','Attending','Not Attending','Maybe'].map(x=><option key={x}>{x}</option>)}</select></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}
       </tbody></table>
-      {!visible.length&&<Empty text={guests.length?'No guests match this search.':'No guests yet. Add a guest or import a CSV.'}/>}
+      {loading&&<p className="muted" style={{padding:'12px 18px'}}>Loading guests…</p>}
+      {!loading&&!rows.length&&<Empty text={total?'No guests match this search.':'No guests yet. Add a guest or import a CSV.'}/>}
+      <div className="header-actions" style={{justifyContent:'space-between',padding:'14px 18px'}}><span className="muted">Showing ${rows.length} of ${total}</span><div><button className="secondary" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Previous</button>{' '}<button className="secondary" disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
       <p className="muted" style={{padding:'0 18px 14px'}}>CSV columns: name, phone, email, rsvp, consent, consent_source. Use international phone format such as +919876543210. Consent is imported only when explicitly marked true/yes/1 and a source is supplied.</p>
     </section>
     {open&&<Modal title="Add guest" close={()=>setOpen(false)}>
