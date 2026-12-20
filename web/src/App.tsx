@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarCheck, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, LayoutDashboard, Mail, MessageCircle, Send, Settings, Sparkles, Users, X, Package, Plus, Trash2, Upload, Pencil, Eye, EyeOff } from 'lucide-react';
+import { CalendarDays, CalendarCheck, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, LayoutDashboard, Mail, MessageCircle, Send, Settings, Sparkles, Users, X, Package, Plus, Trash2, Upload, Pencil, Eye, EyeOff, LogOut } from 'lucide-react';
 import { api, login, signup } from './api';
 import Marketplace from './Marketplace';
 
-type Event = {id:string;name:string;type:string;venue:string;start_at:string;timezone:string;archived:number}; type Guest={id:string;name:string;phone:string;rsvp:string;consent:number;suppressed:number;event_id:string};
+type Event = {id:string;name:string;type:string;venue:string;start_at:string;timezone:string;archived:boolean}; type Guest={id:string;name:string;phone:string;rsvp:string;consent:boolean;suppressed:boolean;event_id:string};
 
 
 const nav: [string, typeof LayoutDashboard][] = [
@@ -45,11 +45,12 @@ export default function App(){
 };
  useEffect(()=>{api<{user:{name:string}}>('/api/auth/me').then(r=>{setMe(r.user);load()}).catch(()=>setMe(null))},[]);
  const toast=(text:string)=>{setNotice(text);setTimeout(()=>setNotice(''),3500)};
+ const logout=async()=>{try{await api('/api/auth/logout',{method:'POST'});localStorage.removeItem('ew_csrf');setMe(null);setPage('Overview');}catch(err){toast(err instanceof Error?err.message:'Could not sign out.')}};
  if (window.location.pathname === '/marketplace') {
   return <Marketplace />;
 }
  if(!me)return <Login onLogin={async(e,p)=>{setBusy(true);try{const r=await login(e,p);setMe(r.user);await load()}catch(err){toast(err instanceof Error?err.message:'Sign in failed')}finally{setBusy(false)}}} onSignup={async(n,e,p)=>{setBusy(true);try{const r=await signup(n,e,p);setMe(r.user);await load()}catch(err){toast(err instanceof Error?err.message:'Sign up failed')}finally{setBusy(false)}}} busy={busy} notice={notice}/>;
- return <div className="shell"><aside><div className="brand"><span className="brandmark">✦</span><span>EventWiz <b>AI</b></span></div><div className="workspace"><span className="avatar">AS</span><div><b>{me.name}</b><small>Organizer workspace</small></div></div><nav>{nav.map(([name,Icon])=><button key={name} className={page===name?'active':''} onClick={()=>setPage(name as string)}><Icon size={18}/>{name}</button>)}</nav><div className="safety"><CheckCircle2 size={18}/><span><b>Consent-first</b><small>Every send is checked</small></span></div></aside><main><header><div><p className="eyebrow">EVENT OPERATIONS</p><h1>{page}</h1></div><div className="header-actions"><span className={'mode '+(mode?.mode==='live'?'live':'demo')}>{mode?.mode==='live'?'LIVE MODE':'DEMO MODE'}</span><button className="primary" onClick={()=>setPage('Events')}><CalendarDays size={17}/> New event</button></div></header>{mode?.mode==='demo'&&<div className="demo-banner"><CircleAlert size={18}/><span><b>Demo mode:</b> delivery updates and AI fallback copy are simulated. No WhatsApp message will be sent.</span></div>}
+ return <div className="shell"><aside><div className="brand"><span className="brandmark">✦</span><span>EventWiz <b>AI</b></span></div><div className="workspace"><span className="avatar">AS</span><div><b>{me.name}</b><small>Organizer workspace</small></div></div><nav>{nav.map(([name,Icon])=><button key={name} className={page===name?'active':''} onClick={()=>setPage(name as string)}><Icon size={18}/>{name}</button>)}</nav><button className="logout-button" onClick={logout}><LogOut size={17}/><span>Sign out</span></button><div className="safety"><CheckCircle2 size={18}/><span><b>Consent-first</b><small>Every send is checked</small></span></div></aside><main><header><div><p className="eyebrow">EVENT OPERATIONS</p><h1>{page}</h1></div><div className="header-actions"><span className={'mode '+(mode?.mode==='live'?'live':'demo')}>{mode?.mode==='live'?'LIVE MODE':'DEMO MODE'}</span><button className="primary" onClick={()=>setPage('Events')}><CalendarDays size={17}/> New event</button></div></header>{mode?.mode==='demo'&&<div className="demo-banner"><CircleAlert size={18}/><span><b>Demo mode:</b> delivery updates and AI fallback copy are simulated. No WhatsApp message will be sent.</span></div>}
  {page==='Overview'&&<Overview events={events} guests={guests} messages={messages} go={setPage}/>} {page==='Events'&&<EventsPage events={events} refresh={load} toast={toast}/>} {page==='Guests'&&<GuestsPage events={events} guests={guests} refresh={load} toast={toast}/>} {page==='Services'&&<ServicesPage toast={toast}/>} {page === 'Bookings' && (
   <BookingsPage bookings={bookings} refresh={load} toast={toast} />
 )} {page==='Campaigns'&&<Campaigns events={events} toast={toast}/>} {page==='AI Studio'&&<Studio events={events} toast={toast}/>} {page==='Inbox'&&<Inbox messages={messages}/>} {page==='Templates'&&<Templates toast={toast}/>} {page==='Settings'&&<SettingsPage toast={toast}/>}
@@ -140,21 +141,202 @@ function BookingsPage({
 
 
 function Login({onLogin,onSignup,busy,notice}:{onLogin:(e:string,p:string)=>void;onSignup:(n:string,e:string,p:string)=>void;busy:boolean;notice:string}){const [email,setEmail]=useState('demo@eventwiz.local'),[password,setPassword]=useState('DemoPass123!'),[name,setName]=useState(''),[register,setRegister]=useState(false);return <div className="login"><div className="login-card"><div className="brand"><span className="brandmark">✦</span>EventWiz <b>AI</b></div><h1>{register?'Create your account':'Welcome back'}</h1><p>{register?'Use a 12+ character password with upper/lowercase letters, a number, and a symbol.':'Sign in to coordinate memorable events.'}</p>{register&&<label>Name<input value={name} onChange={e=>setName(e.target.value)} /></label>}<label>Email<input value={email} onChange={e=>setEmail(e.target.value)} /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} /></label>{notice&&<p className="error">{notice}</p>}<button className="primary wide" disabled={busy} onClick={()=>register?onSignup(name,email,password):onLogin(email,password)}>{busy?(register?'Creating…':'Signing in…'):(register?'Create account':'Sign in')}</button><button className="link wide" disabled={busy} onClick={()=>setRegister(!register)}>{register?'Already have an account? Sign in':'New here? Create an account'}</button>{!register&&<small>Demo account is prefilled. Demo sends are always simulated.</small>}</div></div>}
-function Overview({events,guests,messages,go}:{events:Event[];guests:Guest[];messages:any[];go:(x:string)=>void}){const consented=guests.filter(x=>x.consent&&!x.suppressed).length;return <><section className="hero"><div><p className="eyebrow">GOOD AFTERNOON</p><h2>Make every guest feel expected.</h2><p>Organize events, keep consent in view, and send thoughtful updates with confidence.</p><button className="primary" onClick={()=>go('AI Studio')}><Sparkles size={17}/> Create a message</button></div><div className="hero-orb">✦</div></section><section className="cards"><Metric icon={<CalendarDays/>} value={events.filter(x=>!x.archived).length} label="Active events"/><Metric icon={<Users/>} value={guests.length} label="Guests"/><Metric icon={<CheckCircle2/>} value={consented} label="Eligible contacts"/><Metric icon={<MessageCircle/>} value={messages.length} label="Message records"/></section><section className="two-col"><Panel title="Upcoming events" action="Manage events" onAction={()=>go('Events')}>{events.filter(x=>!x.archived).slice(0,4).map(e=><div className="row" key={e.id}><span className="cal"><b>{new Date(e.start_at).getDate()}</b>{new Intl.DateTimeFormat('en',{month:'short'}).format(new Date(e.start_at))}</span><div><b>{e.name}</b><small>{e.type} · {e.venue||'Venue TBD'}</small></div><ChevronRight/></div>)||<Empty text="Create your first event to get started."/>}</Panel><Panel title="Consent & delivery" action="View guests" onAction={()=>go('Guests')}><div className="status-list"><p><span>Recorded consent</span><b>{consented} guests</b></p><p><span>Consent needed</span><b>{guests.filter(x=>!x.consent).length} guests</b></p><p><span>Suppressed contacts</span><b>{guests.filter(x=>x.suppressed).length} guests</b></p><p><span>Recent simulated deliveries</span><b>{messages.filter(x=>x.simulated).length}</b></p></div></Panel></section></>}
+function Overview({events,guests,messages,go}:{events:Event[];guests:Guest[];messages:any[];go:(x:string)=>void}) {
+  const consented=guests.filter(x=>x.consent&&!x.suppressed).length;
+  const upcoming=events.filter(x=>!x.archived).slice(0,4);
+  return <>
+    <section className="hero"><div><p className="eyebrow">GOOD AFTERNOON</p><h2>Make every guest feel expected.</h2><p>Organize events, keep consent in view, and send thoughtful updates with confidence.</p><button className="primary" onClick={()=>go('AI Studio')}><Sparkles size={17}/> Create a message</button></div><div className="hero-orb">✦</div></section>
+    <section className="cards"><Metric icon={<CalendarDays/>} value={events.filter(x=>!x.archived).length} label="Active events"/><Metric icon={<Users/>} value={guests.length} label="Guests"/><Metric icon={<CheckCircle2/>} value={consented} label="Eligible contacts"/><Metric icon={<MessageCircle/>} value={messages.length} label="Message records"/></section>
+    <section className="two-col">
+      <Panel title="Upcoming events" action="Manage events" onAction={()=>go('Events')}>{upcoming.length?upcoming.map(e=><div className="row" key={e.id}><span className="cal"><b>{new Date(e.start_at).getDate()}</b>{new Intl.DateTimeFormat('en',{month:'short'}).format(new Date(e.start_at))}</span><div><b>{e.name}</b><small>{e.type} · {e.venue||'Venue TBD'}</small></div><ChevronRight/></div>):<Empty text="No active events yet. Create your first event to get started."/>}</Panel>
+      <Panel title="Consent & delivery" action="View guests" onAction={()=>go('Guests')}><div className="status-list"><p><span>Recorded consent</span><b>{consented} guests</b></p><p><span>Consent needed</span><b>{guests.filter(x=>!x.consent).length} guests</b></p><p><span>Suppressed contacts</span><b>{guests.filter(x=>x.suppressed).length} guests</b></p><p><span>Recent simulated deliveries</span><b>{messages.filter(x=>x.simulated).length}</b></p></div></Panel>
+    </section>
+  </>;
+}
 function Metric({icon,value,label}:{icon:any;value:number;label:string}){return <div className="metric"><span>{icon}</span><b>{value}</b><small>{label}</small></div>}; function Panel({title,action,onAction,children}:{title:string;action:string;onAction:()=>void;children:any}){return <section className="panel"><div className="panelhead"><h3>{title}</h3><button className="link" onClick={onAction}>{action}</button></div>{children}</section>}; function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
-function EventsPage({events,refresh,toast}:{events:Event[];refresh:()=>Promise<void>;toast:(x:string)=>void}){const [open,setOpen]=useState(false);const [name,setName]=useState('');const [type,setType]=useState('Wedding');const [venue,setVenue]=useState('');const [start,setStart]=useState('2026-11-20T18:00');const create=async()=>{try{await api('/api/events',{method:'POST',body:JSON.stringify({name,type,description:'',venue,map_url:'',start_at:new Date(start).toISOString(),end_at:new Date(new Date(start).getTime()+3*36e5).toISOString(),timezone:'Asia/Kolkata',registration_url:'',dress_code:'',parking:'',organizer_contact:''})});setOpen(false);await refresh();toast('Event created. Add its guests and consent records next.')}catch(e){toast(e instanceof Error?e.message:'Could not create event')}};return <><section className="page-top"><div><h2>Your events</h2><p>All event dates are stored in UTC with their selected event timezone.</p></div><button className="primary" onClick={()=>setOpen(true)}>+ New event</button></section><section className="list panel">{events.map(e=><div className="event-card" key={e.id}><span className="event-icon"><CalendarDays/></span><div><b>{e.name}</b><p>{e.type} · {humanDate(e.start_at,e.timezone)} · {e.venue||'Venue TBD'}</p></div>{e.archived?<span className="pill">Archived</span>:<button className="link" onClick={async()=>{await api(`/api/events/${e.id}/archive`,{method:'POST'});await refresh();toast('Event archived.')}}>Archive</button>}</div>)}</section>{open&&<Modal title="Create event" close={()=>setOpen(false)}><label>Event name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Product Summit 2026"/></label><label>Event type<select value={type} onChange={e=>setType(e.target.value)}>{['Wedding','Birthday','College','Seminar','Conference','Corporate','Other'].map(x=><option>{x}</option>)}</select></label><label>Venue<input value={venue} onChange={e=>setVenue(e.target.value)} placeholder="Venue name"/></label><label>Starts at<input type="datetime-local" value={start} onChange={e=>setStart(e.target.value)}/></label><button className="primary wide" onClick={create}>Create event</button></Modal>}</>}
-function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[];refresh:()=>Promise<void>;toast:(x:string)=>void}){const [open,setOpen]=useState(false);const [eventId,setEventId]=useState(events[0]?.id||'');const [name,setName]=useState('');const [phone,setPhone]=useState('');const [consent,setConsent]=useState(false);const [source,setSource]=useState('');const add=async()=>{try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name,phone,email:'',rsvp:'Pending',consent,consent_source:source})});setOpen(false);await refresh();toast('Guest saved. Consent status is recorded.')}catch(e){toast(e instanceof Error?e.message:'Could not save guest')}};return <><section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><button className="primary" onClick={()=>setOpen(true)}>+ Add guest</button></section><section className="panel table-wrap"><table><thead><tr><th>Guest</th><th>Event</th><th>RSVP</th><th>Messaging permission</th></tr></thead><tbody>{guests.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><span className="pill">{g.rsvp}</span></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}</tbody></table>{!guests.length&&<Empty text="No guests yet."/>}</section>{open&&<Modal title="Add guest" close={()=>setOpen(false)}><label>Event<select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select></label><label>Full name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/></label><label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have recorded messaging consent</label>{consent&&<label>Consent source<input value={source} onChange={e=>setSource(e.target.value)} placeholder="e.g. RSVP form, 9 Oct 2026"/></label>}<button className="primary wide" onClick={add}>Save guest</button></Modal>}</>}
-function Campaigns({events,toast}:{events:Event[];toast:(x:string)=>void}){const [items,setItems]=useState<any[]>([]);const [eventId,setEventId]=useState(events[0]?.id||'');const load=()=>api<{items:any[]}>('/api/campaigns').then(x=>setItems(x.items));useEffect(()=>{load()},[]);const create=async()=>{try{await api('/api/campaigns',{method:'POST',body:JSON.stringify({event_id:eventId,name:'Event reminder'})});await load();toast('Draft campaign created. Review it before confirming.')}catch(e){toast(e instanceof Error?e.message:'Could not create campaign')}};return <><section className="page-top"><div><h2>Campaign review</h2><p>Sending remains disabled until the recipient eligibility preview is confirmed.</p></div><div><select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select> <button className="primary" onClick={create}>Create draft</button></div></section><section className="panel list">{items.map(c=><CampaignRow key={c.id} c={c} onDone={load} toast={toast}/>)||<Empty text="No campaigns yet."/>}</section></>}
+function EventsPage({events,refresh,toast}:{events:Event[];refresh:()=>Promise<void>;toast:(x:string)=>void}) {
+  const localDateTime = (hours:number) => {
+    const value = new Date(Date.now() + hours * 3600000);
+    value.setMinutes(value.getMinutes() - value.getTimezoneOffset());
+    return value.toISOString().slice(0,16);
+  };
+  const [open,setOpen] = useState(false);
+  const [name,setName] = useState('');
+  const [type,setType] = useState('Wedding');
+  const [description,setDescription] = useState('');
+  const [venue,setVenue] = useState('');
+  const [mapUrl,setMapUrl] = useState('');
+  const [start,setStart] = useState(localDateTime(24));
+  const [end,setEnd] = useState(localDateTime(27));
+  const [registrationUrl,setRegistrationUrl] = useState('');
+  const [dressCode,setDressCode] = useState('');
+  const [parking,setParking] = useState('');
+  const [organizerContact,setOrganizerContact] = useState('');
+  const [saving,setSaving] = useState(false);
+  const create = async () => {
+    if (name.trim().length < 2) { toast('Enter an event name with at least 2 characters.'); return; }
+    if (!venue.trim()) { toast('Please enter the event venue.'); return; }
+    if (!start || !end || new Date(end) <= new Date(start)) { toast('Event end time must be after start time.'); return; }
+    setSaving(true);
+    try {
+      await api('/api/events',{method:'POST',body:JSON.stringify({
+        name:name.trim(),type,description:description.trim(),venue:venue.trim(),map_url:mapUrl.trim(),
+        start_at:new Date(start).toISOString(),end_at:new Date(end).toISOString(),timezone:'Asia/Kolkata',
+        registration_url:registrationUrl.trim(),dress_code:dressCode.trim(),parking:parking.trim(),
+        organizer_contact:organizerContact.trim()
+      })});
+      setOpen(false);
+      await refresh();
+      toast('Event created successfully.');
+      setName(''); setDescription(''); setVenue(''); setMapUrl(''); setRegistrationUrl('');
+      setDressCode(''); setParking(''); setOrganizerContact('');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not create event.'); }
+    finally { setSaving(false); }
+  };
+  return <>
+    <section className="page-top"><div><h2>Your events</h2><p>Manage event details, venue information and guest registration.</p></div><button className="primary" onClick={()=>setOpen(true)}>+ New event</button></section>
+    <section className="list panel">
+      {events.map(e=><div className="event-card" key={e.id}><span className="event-icon"><CalendarDays/></span><div><b>{e.name}</b><p>{e.type} · {humanDate(e.start_at,e.timezone)} · {e.venue||'Venue TBD'}</p></div>{e.archived?<span className="pill">Archived</span>:<button className="link" onClick={async()=>{try{await api(`/api/events/${e.id}/archive`,{method:'POST'});await refresh();toast('Event archived.')}catch(err){toast(err instanceof Error?err.message:'Could not archive event.')}}}>Archive</button>}</div>)}
+      {!events.length&&<Empty text="No events yet. Create your first event."/>}
+    </section>
+    {open&&<Modal title="Create a new event" close={()=>setOpen(false)}>
+      <label>Event name *<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Rahul & Priya Wedding"/></label>
+      <label>Event type *<select value={type} onChange={e=>setType(e.target.value)}>{['Wedding','Birthday','Engagement','Anniversary','College','Seminar','Conference','Corporate','Other'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+      <label>Description<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Share useful details about the event."/></label>
+      <label>Venue *<input value={venue} onChange={e=>setVenue(e.target.value)} placeholder="Venue name and address"/></label>
+      <label>Google Maps link<input type="url" value={mapUrl} onChange={e=>setMapUrl(e.target.value)} placeholder="https://maps.google.com/..."/></label>
+      <label>Starts at *<input type="datetime-local" value={start} onChange={e=>setStart(e.target.value)}/></label>
+      <label>Ends at *<input type="datetime-local" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+      <label>Registration / RSVP link<input type="url" value={registrationUrl} onChange={e=>setRegistrationUrl(e.target.value)} placeholder="https://..."/></label>
+      <label>Dress code<input value={dressCode} onChange={e=>setDressCode(e.target.value)} placeholder="e.g. Traditional attire"/></label>
+      <label>Parking information<textarea rows={2} value={parking} onChange={e=>setParking(e.target.value)} placeholder="Parking availability and instructions"/></label>
+      <label>Organizer contact<input value={organizerContact} onChange={e=>setOrganizerContact(e.target.value)} placeholder="Phone or email"/></label>
+      <button className="primary wide" disabled={saving} onClick={create}>{saving?'Creating event…':'Create event'}</button>
+    </Modal>}
+  </>;
+}
+function parseGuestCsv(input:string) {
+  const rows:string[][]=[];
+  let row:string[]=[],cell='',quoted=false;
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(ch==='"'&&quoted&&input[i+1]==='"'){cell+='"';i++;}
+    else if(ch==='"') quoted=!quoted;
+    else if(ch===','&&!quoted){row.push(cell.trim());cell='';}
+    else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&input[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}
+    else cell+=ch;
+  }
+  row.push(cell.trim());if(row.some(Boolean))rows.push(row);
+  if(rows.length<2) throw new Error('CSV must include a header and at least one guest.');
+  const headers=rows[0].map(x=>x.toLowerCase().replace(/^\uFEFF/,''));
+  const nameIndex=headers.indexOf('name'),phoneIndex=headers.indexOf('phone');
+  if(nameIndex<0||phoneIndex<0) throw new Error('CSV needs name and phone columns.');
+  return rows.slice(1).map(values=>{
+    const get=(key:string)=>values[headers.indexOf(key)]||'';
+    const consent=['true','yes','1'].includes(get('consent').toLowerCase());
+    return {name:values[nameIndex]||'',phone:values[phoneIndex]||'',email:get('email'),rsvp:get('rsvp')||'Pending',consent,consent_source:consent?get('consent_source'):''};
+  }).filter(x=>x.name||x.phone);
+}
+function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[];refresh:()=>Promise<void>;toast:(x:string)=>void}) {
+  const [open,setOpen]=useState(false),[eventId,setEventId]=useState(events[0]?.id||''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[source,setSource]=useState(''),[search,setSearch]=useState(''),[filterEvent,setFilterEvent]=useState('all'),[importing,setImporting]=useState(false);
+  const [rows,setRows]=useState<Guest[]>(guests),[total,setTotal]=useState(guests.length),[page,setPage]=useState(1),[loading,setLoading]=useState(false);
+  const pageSize=25;
+  const loadPage=async()=>{
+    setLoading(true);
+    try{
+      const params=new URLSearchParams({page:String(page)});
+      if(search.trim())params.set('q',search.trim());
+      if(filterEvent!=='all')params.set('eventId',filterEvent);
+      const result=await api<{items:Guest[];total:number}>(`/api/guests?${params.toString()}`);
+      setRows(result.items||[]);setTotal(result.total||0);
+    }catch(e){toast(e instanceof Error?e.message:'Could not load guests.');}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void loadPage();},[page,search,filterEvent]);
+  const add=async()=>{
+    if(!eventId){toast('Create an event before adding guests.');return;}
+    if(name.trim().length<1||!/^\+[1-9]\d{7,14}$/.test(phone.trim())){toast('Enter a guest name and phone in international format, e.g. +919876543210.');return;}
+    if(consent&&source.trim().length<2){toast('Add where or how the guest gave consent.');return;}
+    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');setPage(1);await refresh();await loadPage();toast('Guest saved. Consent status is recorded.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not save guest');}
+  };
+  const importFile=async(file?:File)=>{
+    if(!file)return;
+    if(!eventId){toast('Select an event before importing guests.');return;}
+    setImporting(true);
+    try{
+      const imported=parseGuestCsv(await file.text());
+      if(imported.length>500)throw new Error('Import is limited to 500 guests per file.');
+      const result=await api<{added:number;skipped:number}>('/api/guests/import',{method:'POST',body:JSON.stringify({event_id:eventId,rows:imported})});
+      setPage(1);await refresh();await loadPage();toast(`Imported ${result.added} guests; skipped ${result.skipped} duplicates.`);
+    }catch(e){toast(e instanceof Error?e.message:'Could not import CSV.');}
+    finally{setImporting(false);}
+  };
+  const updateRsvp=async(g:Guest,rsvp:string)=>{
+    try{await api(`/api/guests/${g.id}`,{method:'PATCH',body:JSON.stringify({rsvp})});await loadPage();await refresh();toast('RSVP updated.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not update RSVP.');}
+  };
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  return <>
+    <section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><div className="header-actions"><label>Import into <select aria-label="Event for CSV import" value={eventId} onChange={e=>setEventId(e.target.value)} disabled={!events.length}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label className="primary" style={{cursor:'pointer'}}>{importing?'Importing…':'Import CSV'}<input type="file" accept=".csv,text/csv" disabled={importing||!events.length} style={{display:'none'}} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label><button className="primary" disabled={!events.length} onClick={()=>setOpen(true)}>+ Add guest</button></div></section>
+    <section className="panel table-wrap">
+      <div className="panelhead"><h3>Guest list</h3><span>{total} guests · Page {page} of {pages}</span></div>
+      <div className="header-actions" style={{padding:'0 18px 16px'}}><input aria-label="Search guests" placeholder="Search name or phone" value={search} onChange={e=>{setPage(1);setSearch(e.target.value);}}/><select aria-label="Filter by event" value={filterEvent} onChange={e=>{setPage(1);setFilterEvent(e.target.value);}}><option value="all">All events</option>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+      <table><thead><tr><th>Guest</th><th>Event</th><th>RSVP</th><th>Messaging permission</th></tr></thead><tbody>
+        {rows.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><select aria-label={`RSVP for ${g.name}`} value={g.rsvp} onChange={e=>updateRsvp(g,e.target.value)}>{['Pending','Attending','Not Attending','Maybe'].map(x=><option key={x}>{x}</option>)}</select></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}
+      </tbody></table>
+      {loading&&<p className="muted" style={{padding:'12px 18px'}}>Loading guests…</p>}
+      {!loading&&!rows.length&&<Empty text={total?'No guests match this search.':'No guests yet. Add a guest or import a CSV.'}/>}
+      <div className="header-actions" style={{justifyContent:'space-between',padding:'14px 18px'}}><span className="muted">Showing {rows.length} of {total}</span><div><button className="secondary" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Previous</button>{' '}<button className="secondary" disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
+      <p className="muted" style={{padding:'0 18px 14px'}}>CSV columns: name, phone, email, rsvp, consent, consent_source. Use international phone format such as +919876543210. Consent is imported only when explicitly marked true/yes/1 and a source is supplied.</p>
+    </section>
+    {open&&<Modal title="Add guest" close={()=>setOpen(false)}>
+      <label>Event<select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+      <label>Full name<input value={name} onChange={e=>setName(e.target.value)} /></label>
+      <label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/></label>
+      <label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have recorded messaging consent</label>
+      {consent&&<label>Consent source<input value={source} onChange={e=>setSource(e.target.value)} placeholder="e.g. RSVP form, 9 Oct 2026"/></label>}
+      <button className="primary wide" onClick={add}>Save guest</button>
+    </Modal>}
+  </>;
+}
+function Campaigns({events,toast}:{events:Event[];toast:(x:string)=>void}) {
+  const [items,setItems]=useState<any[]>([]);
+  const [eventId,setEventId]=useState(events[0]?.id||'');
+  const [loading,setLoading]=useState(true);
+  const load=async()=>{
+    setLoading(true);
+    try{const result=await api<{items:any[]}>('/api/campaigns');setItems(result.items||[]);}
+    catch(e){toast(e instanceof Error?e.message:'Could not load campaigns.');}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void load();},[]);
+  const create=async()=>{
+    if(!eventId){toast('Create an event before creating a campaign.');return;}
+    try{await api('/api/campaigns',{method:'POST',body:JSON.stringify({event_id:eventId,name:'Event reminder'})});await load();toast('Draft campaign created. Review it before confirming.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not create campaign');}
+  };
+  return <>
+    <section className="page-top"><div><h2>Campaign review</h2><p>Sending remains disabled until the recipient eligibility preview is confirmed.</p></div><div className="header-actions"><select aria-label="Campaign event" value={eventId} onChange={e=>setEventId(e.target.value)} disabled={!events.length}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><button className="primary" disabled={!events.length} onClick={create}>Create draft</button></div></section>
+    <section className="panel list">{loading?<Empty text="Loading campaigns…"/>:items.length?items.map(c=><CampaignRow key={c.id} c={c} onDone={load} toast={toast}/>):<Empty text="No campaigns yet. Create a draft for one of your events."/>}</section>
+  </>;
+}
 function CampaignRow({c,onDone,toast}:{c:any;onDone:()=>void;toast:(x:string)=>void}) {
   const [preview,setPreview]=useState<any>(null);
+  const [reviewing,setReviewing]=useState(false);
+  const [sending,setSending]=useState(false);
+  const review=async()=>{setReviewing(true);try{setPreview(await api(`/api/campaigns/${c.id}/preview`));}catch(e){toast(e instanceof Error?e.message:'Could not review campaign.');}finally{setReviewing(false);}};
   const confirm = async () => {
+    if(!preview||preview.eligible>100){toast('Review the recipient count. This release supports up to 100 eligible recipients per campaign.');return;}
+    setSending(true);
     try {
       const r=await api<any>(`/api/campaigns/${c.id}/confirm`,{method:'POST'});
-      toast(`${r.sent} ${r.simulated?'simulated ':''}messages processed.`);
-      onDone();
+      toast(`${r.sent} sent, ${r.failed} failed ${r.simulated?'(simulated demo delivery)':''}.`);
+      await onDone();
     } catch (e) { toast(e instanceof Error ? e.message : 'Failed'); }
+    finally{setSending(false);}
   };
-  return <div className="campaign"><div><b>{c.name}</b><small>{c.event_name} · {c.status}</small>{preview&&<p className="preview">Eligible: <b>{preview.eligible}</b> · Skipped: <b>{preview.skipped}</b> {preview.simulated&&'· simulated delivery'}</p>}</div><div>{c.status==='Draft'&&<><button className="secondary" onClick={async()=>setPreview(await api(`/api/campaigns/${c.id}/preview`))}>Review</button>{preview&&<button className="primary" onClick={confirm}>Confirm send</button>}</>}</div></div>
+  return <div className="campaign"><div><b>{c.name}</b><small>{c.event_name} · {c.status}</small>{preview&&<p className="preview">Eligible: <b>{preview.eligible}</b> · Skipped: <b>{preview.skipped}</b> {preview.simulated&&'· simulated delivery'} {preview.eligible>100&&'· split into smaller campaigns before sending'}</p>}</div><div>{c.status==='Draft'&&<><button className="secondary" disabled={reviewing||sending} onClick={review}>{reviewing?'Reviewing…':'Review'}</button>{preview&&<button className="primary" disabled={sending||preview.eligible>100} onClick={confirm}>{sending?'Sending…':'Confirm send'}</button>}</>}</div></div>
 }
 function Studio({events,toast}:{events:Event[];toast:(x:string)=>void}){const [eventId,setEventId]=useState(events[0]?.id||''),[recipient,setRecipient]=useState('Priya'),[purpose,setPurpose]=useState('Invitation'),[text,setText]=useState(''),[demo,setDemo]=useState(false),[loading,setLoading]=useState(false);const generate=async()=>{setLoading(true);try{const r=await api<{text:string;demo:boolean}>('/api/ai/generate',{method:'POST',body:JSON.stringify({event_id:eventId,recipient,purpose,language:'English',tone:'Festive',length:'Medium'})});setText(r.text);setDemo(r.demo)}catch(e){toast(e instanceof Error?e.message:'Could not generate copy')}finally{setLoading(false)}};return <section className="studio"><div className="panel studio-controls"><p className="eyebrow">VERIFIED-DATA-ONLY COPY</p><h2>AI message studio</h2><p>The assistant receives stored event facts only. Always preview, edit, and approve copy before campaign use.</p><label>Event<select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select></label><label>Recipient name<input value={recipient} onChange={e=>setRecipient(e.target.value)}/></label><label>Purpose<select value={purpose} onChange={e=>setPurpose(e.target.value)}>{['Invitation','Registration confirmation','Reminder','Update','Thank you','FAQ'].map(x=><option>{x}</option>)}</select></label><button className="primary wide" disabled={loading||!eventId} onClick={generate}><Sparkles size={16}/>{loading?'Generating…':'Generate message'}</button></div><div className="panel message-preview"><div className="panelhead"><h3>Preview</h3>{demo&&<span className="pill">Local demo copy</span>}</div>{text?<><textarea value={text} onChange={e=>setText(e.target.value)}/><p className="muted">Edited copy is not sent automatically. Create a reviewed campaign to continue.</p></>:<Empty text="Generate a message to see it here."/>}</div></section>}
 function Inbox({messages}:{messages:any[]}){return <><section className="page-top"><div><h2>Incoming & delivery inbox</h2><p>Webhook events and delivery records are auditable. Simulated status is never presented as live delivery.</p></div></section><section className="panel list">{messages.length?messages.map(m=><div className="message" key={m.id}><span className="message-icon"><MessageCircle/></span><div><b>{m.direction==='inbound'?'Incoming message':'Outbound message'} {m.simulated?'· simulated':''}</b><p>{m.content}</p><small>{m.status} · {new Date(m.created_at).toLocaleString()}</small></div></div>):<Empty text="No messages have been received or sent yet."/>}</section></>}
@@ -385,7 +567,7 @@ function ServicesPage({ toast }: { toast: (x: string) => void }) {
               onChange={e => setAvailability(e.target.value)}
             >
               <option>Available</option>
-              <option>Limited availability</option>
+              <option value="Limited">Limited availability</option>
               <option>Unavailable</option>
             </select>
           </label>
