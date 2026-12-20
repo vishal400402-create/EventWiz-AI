@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarCheck, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, LayoutDashboard, Mail, MessageCircle, Send, Settings, Sparkles, Users, X, Package, Plus, Trash2, Upload, Pencil, Eye, EyeOff } from 'lucide-react';
+import { CalendarDays, CalendarCheck, CheckCircle2, ChevronRight, CircleAlert, ClipboardList, LayoutDashboard, Mail, MessageCircle, Send, Settings, Sparkles, Users, X, Package, Plus, Trash2, Upload, Pencil, Eye, EyeOff, LogOut } from 'lucide-react';
 import { api, login, signup } from './api';
 import Marketplace from './Marketplace';
 
-type Event = {id:string;name:string;type:string;venue:string;start_at:string;timezone:string;archived:number}; type Guest={id:string;name:string;phone:string;rsvp:string;consent:number;suppressed:number;event_id:string};
+type Event = {id:string;name:string;type:string;venue:string;start_at:string;timezone:string;archived:boolean}; type Guest={id:string;name:string;phone:string;rsvp:string;consent:boolean;suppressed:boolean;event_id:string};
 
 
 const nav: [string, typeof LayoutDashboard][] = [
@@ -45,11 +45,12 @@ export default function App(){
 };
  useEffect(()=>{api<{user:{name:string}}>('/api/auth/me').then(r=>{setMe(r.user);load()}).catch(()=>setMe(null))},[]);
  const toast=(text:string)=>{setNotice(text);setTimeout(()=>setNotice(''),3500)};
+ const logout=async()=>{try{await api('/api/auth/logout',{method:'POST'});localStorage.removeItem('ew_csrf');setMe(null);setPage('Overview');}catch(err){toast(err instanceof Error?err.message:'Could not sign out.')}};
  if (window.location.pathname === '/marketplace') {
   return <Marketplace />;
 }
  if(!me)return <Login onLogin={async(e,p)=>{setBusy(true);try{const r=await login(e,p);setMe(r.user);await load()}catch(err){toast(err instanceof Error?err.message:'Sign in failed')}finally{setBusy(false)}}} onSignup={async(n,e,p)=>{setBusy(true);try{const r=await signup(n,e,p);setMe(r.user);await load()}catch(err){toast(err instanceof Error?err.message:'Sign up failed')}finally{setBusy(false)}}} busy={busy} notice={notice}/>;
- return <div className="shell"><aside><div className="brand"><span className="brandmark">✦</span><span>EventWiz <b>AI</b></span></div><div className="workspace"><span className="avatar">AS</span><div><b>{me.name}</b><small>Organizer workspace</small></div></div><nav>{nav.map(([name,Icon])=><button key={name} className={page===name?'active':''} onClick={()=>setPage(name as string)}><Icon size={18}/>{name}</button>)}</nav><div className="safety"><CheckCircle2 size={18}/><span><b>Consent-first</b><small>Every send is checked</small></span></div></aside><main><header><div><p className="eyebrow">EVENT OPERATIONS</p><h1>{page}</h1></div><div className="header-actions"><span className={'mode '+(mode?.mode==='live'?'live':'demo')}>{mode?.mode==='live'?'LIVE MODE':'DEMO MODE'}</span><button className="primary" onClick={()=>setPage('Events')}><CalendarDays size={17}/> New event</button></div></header>{mode?.mode==='demo'&&<div className="demo-banner"><CircleAlert size={18}/><span><b>Demo mode:</b> delivery updates and AI fallback copy are simulated. No WhatsApp message will be sent.</span></div>}
+ return <div className="shell"><aside><div className="brand"><span className="brandmark">✦</span><span>EventWiz <b>AI</b></span></div><div className="workspace"><span className="avatar">AS</span><div><b>{me.name}</b><small>Organizer workspace</small></div></div><nav>{nav.map(([name,Icon])=><button key={name} className={page===name?'active':''} onClick={()=>setPage(name as string)}><Icon size={18}/>{name}</button>)}</nav><button className="logout-button" onClick={logout}><LogOut size={17}/><span>Sign out</span></button><div className="safety"><CheckCircle2 size={18}/><span><b>Consent-first</b><small>Every send is checked</small></span></div></aside><main><header><div><p className="eyebrow">EVENT OPERATIONS</p><h1>{page}</h1></div><div className="header-actions"><span className={'mode '+(mode?.mode==='live'?'live':'demo')}>{mode?.mode==='live'?'LIVE MODE':'DEMO MODE'}</span><button className="primary" onClick={()=>setPage('Events')}><CalendarDays size={17}/> New event</button></div></header>{mode?.mode==='demo'&&<div className="demo-banner"><CircleAlert size={18}/><span><b>Demo mode:</b> delivery updates and AI fallback copy are simulated. No WhatsApp message will be sent.</span></div>}
  {page==='Overview'&&<Overview events={events} guests={guests} messages={messages} go={setPage}/>} {page==='Events'&&<EventsPage events={events} refresh={load} toast={toast}/>} {page==='Guests'&&<GuestsPage events={events} guests={guests} refresh={load} toast={toast}/>} {page==='Services'&&<ServicesPage toast={toast}/>} {page === 'Bookings' && (
   <BookingsPage bookings={bookings} refresh={load} toast={toast} />
 )} {page==='Campaigns'&&<Campaigns events={events} toast={toast}/>} {page==='AI Studio'&&<Studio events={events} toast={toast}/>} {page==='Inbox'&&<Inbox messages={messages}/>} {page==='Templates'&&<Templates toast={toast}/>} {page==='Settings'&&<SettingsPage toast={toast}/>}
@@ -254,7 +255,7 @@ function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[]
   useEffect(()=>{void loadPage();},[page,search,filterEvent]);
   const add=async()=>{
     if(!eventId){toast('Create an event before adding guests.');return;}
-    if(name.trim().length<1||!/^\\+[1-9]\\d{7,14}$/.test(phone.trim())){toast('Enter a guest name and phone in international format, e.g. +919876543210.');return;}
+    if(name.trim().length<1||!/^\+[1-9]\d{7,14}$/.test(phone.trim())){toast('Enter a guest name and phone in international format, e.g. +919876543210.');return;}
     if(consent&&source.trim().length<2){toast('Add where or how the guest gave consent.');return;}
     try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');setPage(1);await refresh();await loadPage();toast('Guest saved. Consent status is recorded.');}
     catch(e){toast(e instanceof Error?e.message:'Could not save guest');}
