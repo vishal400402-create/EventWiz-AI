@@ -1,0 +1,44 @@
+name: Dependency security refresh
+
+on:
+  push:
+    branches:
+      - security-updates
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out security branch
+        uses: actions/checkout@v4
+        with:
+          ref: security-updates
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh dependency lockfile
+        run: |
+          npm install --package-lock-only
+          npm audit fix
+      - name: Install exact locked dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test -- --passWithNoTests
+      - name: Require a clean dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Commit refreshed lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh patched dependency lockfile"
+            git push origin HEAD:security-updates
+          fi
