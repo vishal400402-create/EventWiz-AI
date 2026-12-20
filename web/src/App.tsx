@@ -560,7 +560,7 @@ function ServicesPage({ toast }: { toast: (x: string) => void }) {
               onChange={e => setAvailability(e.target.value)}
             >
               <option>Available</option>
-              <option>Limited availability</option>
+              <option value="Limited">Limited availability</option>
               <option>Unavailable</option>
             </select>
           </label>
