@@ -288,7 +288,27 @@ function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[]
     </Modal>}
   </>;
 }
-function Campaigns({events,toast}:{events:Event[];toast:(x:string)=>void}){const [items,setItems]=useState<any[]>([]);const [eventId,setEventId]=useState(events[0]?.id||'');const load=()=>api<{items:any[]}>('/api/campaigns').then(x=>setItems(x.items));useEffect(()=>{load()},[]);const create=async()=>{try{await api('/api/campaigns',{method:'POST',body:JSON.stringify({event_id:eventId,name:'Event reminder'})});await load();toast('Draft campaign created. Review it before confirming.')}catch(e){toast(e instanceof Error?e.message:'Could not create campaign')}};return <><section className="page-top"><div><h2>Campaign review</h2><p>Sending remains disabled until the recipient eligibility preview is confirmed.</p></div><div><select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select> <button className="primary" onClick={create}>Create draft</button></div></section><section className="panel list">{items.map(c=><CampaignRow key={c.id} c={c} onDone={load} toast={toast}/>)||<Empty text="No campaigns yet."/>}</section></>}
+function Campaigns({events,toast}:{events:Event[];toast:(x:string)=>void}) {
+  const [items,setItems]=useState<any[]>([]);
+  const [eventId,setEventId]=useState(events[0]?.id||'');
+  const [loading,setLoading]=useState(true);
+  const load=async()=>{
+    setLoading(true);
+    try{const result=await api<{items:any[]}>('/api/campaigns');setItems(result.items||[]);}
+    catch(e){toast(e instanceof Error?e.message:'Could not load campaigns.');}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void load();},[]);
+  const create=async()=>{
+    if(!eventId){toast('Create an event before creating a campaign.');return;}
+    try{await api('/api/campaigns',{method:'POST',body:JSON.stringify({event_id:eventId,name:'Event reminder'})});await load();toast('Draft campaign created. Review it before confirming.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not create campaign');}
+  };
+  return <>
+    <section className="page-top"><div><h2>Campaign review</h2><p>Sending remains disabled until the recipient eligibility preview is confirmed.</p></div><div className="header-actions"><select aria-label="Campaign event" value={eventId} onChange={e=>setEventId(e.target.value)} disabled={!events.length}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><button className="primary" disabled={!events.length} onClick={create}>Create draft</button></div></section>
+    <section className="panel list">{loading?<Empty text="Loading campaigns…"/>:items.length?items.map(c=><CampaignRow key={c.id} c={c} onDone={load} toast={toast}/>):<Empty text="No campaigns yet. Create a draft for one of your events."/>}</section>
+  </>;
+}
 function CampaignRow({c,onDone,toast}:{c:any;onDone:()=>void;toast:(x:string)=>void}) {
   const [preview,setPreview]=useState<any>(null);
   const confirm = async () => {
