@@ -219,7 +219,7 @@ function parseGuestCsv(input:string) {
   const headers=rows[0].map(x=>x.toLowerCase().replace(/^\\uFEFF/,''));
   const nameIndex=headers.indexOf('name'),phoneIndex=headers.indexOf('phone');
   if(nameIndex<0||phoneIndex<0) throw new Error('CSV needs name and phone columns.');
-  return rows.slice(1).map((values,index)=>{
+  return rows.slice(1).map(values=>{
     const get=(key:string)=>values[headers.indexOf(key)]||'';
     const consent=['true','yes','1'].includes(get('consent').toLowerCase());
     return {name:values[nameIndex]||'',phone:values[phoneIndex]||'',email:get('email'),rsvp:get('rsvp')||'Pending',consent,consent_source:consent?get('consent_source'):''};
