@@ -256,7 +256,7 @@ function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[]
     if(!eventId){toast('Create an event before adding guests.');return;}
     if(name.trim().length<1||!/^\\+[1-9]\\d{7,14}$/.test(phone.trim())){toast('Enter a guest name and phone in international format, e.g. +919876543210.');return;}
     if(consent&&source.trim().length<2){toast('Add where or how the guest gave consent.');return;}
-    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');setPage(1);await refresh();toast('Guest saved. Consent status is recorded.');}
+    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');setPage(1);await refresh();await loadPage();toast('Guest saved. Consent status is recorded.');}
     catch(e){toast(e instanceof Error?e.message:'Could not save guest');}
   };
   const importFile=async(file?:File)=>{
