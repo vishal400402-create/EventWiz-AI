@@ -286,7 +286,7 @@ function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[]
       </tbody></table>
       {loading&&<p className="muted" style={{padding:'12px 18px'}}>Loading guests…</p>}
       {!loading&&!rows.length&&<Empty text={total?'No guests match this search.':'No guests yet. Add a guest or import a CSV.'}/>}
-      <div className="header-actions" style={{justifyContent:'space-between',padding:'14px 18px'}}><span className="muted">Showing ${rows.length} of ${total}</span><div><button className="secondary" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Previous</button>{' '}<button className="secondary" disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
+      <div className="header-actions" style={{justifyContent:'space-between',padding:'14px 18px'}}><span className="muted">Showing {rows.length} of {total}</span><div><button className="secondary" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Previous</button>{' '}<button className="secondary" disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
       <p className="muted" style={{padding:'0 18px 14px'}}>CSV columns: name, phone, email, rsvp, consent, consent_source. Use international phone format such as +919876543210. Consent is imported only when explicitly marked true/yes/1 and a source is supplied.</p>
     </section>
     {open&&<Modal title="Add guest" close={()=>setOpen(false)}>
