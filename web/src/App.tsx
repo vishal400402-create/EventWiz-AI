@@ -211,12 +211,12 @@ function parseGuestCsv(input:string) {
     if(ch==='"'&&quoted&&input[i+1]==='"'){cell+='"';i++;}
     else if(ch==='"') quoted=!quoted;
     else if(ch===','&&!quoted){row.push(cell.trim());cell='';}
-    else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&input[i+1]==='\\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}
+    else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&input[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}
     else cell+=ch;
   }
   row.push(cell.trim());if(row.some(Boolean))rows.push(row);
   if(rows.length<2) throw new Error('CSV must include a header and at least one guest.');
-  const headers=rows[0].map(x=>x.toLowerCase().replace(/^\\uFEFF/,''));
+  const headers=rows[0].map(x=>x.toLowerCase().replace(/^\uFEFF/,''));
   const nameIndex=headers.indexOf('name'),phoneIndex=headers.indexOf('phone');
   if(nameIndex<0||phoneIndex<0) throw new Error('CSV needs name and phone columns.');
   return rows.slice(1).map(values=>{
