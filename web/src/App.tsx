@@ -203,7 +203,73 @@ function EventsPage({events,refresh,toast}:{events:Event[];refresh:()=>Promise<v
     </Modal>}
   </>;
 }
-function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[];refresh:()=>Promise<void>;toast:(x:string)=>void}){const [open,setOpen]=useState(false);const [eventId,setEventId]=useState(events[0]?.id||'');const [name,setName]=useState('');const [phone,setPhone]=useState('');const [consent,setConsent]=useState(false);const [source,setSource]=useState('');const add=async()=>{try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name,phone,email:'',rsvp:'Pending',consent,consent_source:source})});setOpen(false);await refresh();toast('Guest saved. Consent status is recorded.')}catch(e){toast(e instanceof Error?e.message:'Could not save guest')}};return <><section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><button className="primary" onClick={()=>setOpen(true)}>+ Add guest</button></section><section className="panel table-wrap"><table><thead><tr><th>Guest</th><th>Event</th><th>RSVP</th><th>Messaging permission</th></tr></thead><tbody>{guests.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><span className="pill">{g.rsvp}</span></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}</tbody></table>{!guests.length&&<Empty text="No guests yet."/>}</section>{open&&<Modal title="Add guest" close={()=>setOpen(false)}><label>Event<select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select></label><label>Full name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/></label><label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have recorded messaging consent</label>{consent&&<label>Consent source<input value={source} onChange={e=>setSource(e.target.value)} placeholder="e.g. RSVP form, 9 Oct 2026"/></label>}<button className="primary wide" onClick={add}>Save guest</button></Modal>}</>}
+function parseGuestCsv(input:string) {
+  const rows:string[][]=[];
+  let row:string[]=[],cell='',quoted=false;
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(ch==='"'&&quoted&&input[i+1]==='"'){cell+='"';i++;}
+    else if(ch==='"') quoted=!quoted;
+    else if(ch===','&&!quoted){row.push(cell.trim());cell='';}
+    else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&input[i+1]==='\\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}
+    else cell+=ch;
+  }
+  row.push(cell.trim());if(row.some(Boolean))rows.push(row);
+  if(rows.length<2) throw new Error('CSV must include a header and at least one guest.');
+  const headers=rows[0].map(x=>x.toLowerCase().replace(/^\\uFEFF/,''));
+  const nameIndex=headers.indexOf('name'),phoneIndex=headers.indexOf('phone');
+  if(nameIndex<0||phoneIndex<0) throw new Error('CSV needs name and phone columns.');
+  return rows.slice(1).map((values,index)=>{
+    const get=(key:string)=>values[headers.indexOf(key)]||'';
+    const consent=['true','yes','1'].includes(get('consent').toLowerCase());
+    return {name:values[nameIndex]||'',phone:values[phoneIndex]||'',email:get('email'),rsvp:get('rsvp')||'Pending',consent,consent_source:consent?get('consent_source'):''};
+  }).filter(x=>x.name||x.phone);
+}
+function GuestsPage({events,guests,refresh,toast}:{events:Event[];guests:Guest[];refresh:()=>Promise<void>;toast:(x:string)=>void}) {
+  const [open,setOpen]=useState(false),[eventId,setEventId]=useState(events[0]?.id||''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false),[source,setSource]=useState(''),[search,setSearch]=useState(''),[filterEvent,setFilterEvent]=useState('all'),[importing,setImporting]=useState(false);
+  const add=async()=>{
+    if(!eventId){toast('Create an event before adding guests.');return;}
+    try{await api('/api/guests',{method:'POST',body:JSON.stringify({event_id:eventId,name:name.trim(),phone:phone.trim(),email:'',rsvp:'Pending',consent,consent_source:source.trim()})});setOpen(false);setName('');setPhone('');setConsent(false);setSource('');await refresh();toast('Guest saved. Consent status is recorded.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not save guest');}
+  };
+  const importFile=async(file?:File)=>{
+    if(!file)return;
+    if(!eventId){toast('Select an event before importing guests.');return;}
+    setImporting(true);
+    try{
+      const rows=parseGuestCsv(await file.text());
+      if(rows.length>500)throw new Error('Import is limited to 500 guests per file.');
+      const result=await api<{added:number;skipped:number}>('/api/guests/import',{method:'POST',body:JSON.stringify({event_id:eventId,rows})});
+      await refresh();toast(`Imported ${result.added} guests; skipped ${result.skipped} duplicates.`);
+    }catch(e){toast(e instanceof Error?e.message:'Could not import CSV.');}
+    finally{setImporting(false);}
+  };
+  const visible=guests.filter(g=>(filterEvent==='all'||g.event_id===filterEvent)&&(`${g.name} ${g.phone}`.toLowerCase().includes(search.toLowerCase())));
+  const updateRsvp=async(g:Guest,rsvp:string)=>{
+    try{await api(`/api/guests/${g.id}`,{method:'PATCH',body:JSON.stringify({rsvp})});await refresh();toast('RSVP updated.');}
+    catch(e){toast(e instanceof Error?e.message:'Could not update RSVP.');}
+  };
+  return <>
+    <section className="page-top"><div><h2>Guest contacts</h2><p>A phone number is never treated as consent by itself.</p></div><div className="header-actions"><label className="primary" style={{cursor:'pointer'}}>{importing?'Importing…':'Import CSV'}<input type="file" accept=".csv,text/csv" disabled={importing||!events.length} style={{display:'none'}} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label><button className="primary" disabled={!events.length} onClick={()=>setOpen(true)}>+ Add guest</button></div></section>
+    <section className="panel table-wrap">
+      <div className="panelhead"><h3>Guest list</h3><span>{visible.length} of {guests.length} guests</span></div>
+      <div className="header-actions" style={{padding:'0 18px 16px'}}><input aria-label="Search guests" placeholder="Search name or phone" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filter by event" value={filterEvent} onChange={e=>setFilterEvent(e.target.value)}><option value="all">All events</option>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+      <table><thead><tr><th>Guest</th><th>Event</th><th>RSVP</th><th>Messaging permission</th></tr></thead><tbody>
+        {visible.map(g=><tr key={g.id}><td><b>{g.name}</b><small>{g.phone}</small></td><td>{events.find(e=>e.id===g.event_id)?.name||'—'}</td><td><select aria-label={`RSVP for ${g.name}`} value={g.rsvp} onChange={e=>updateRsvp(g,e.target.value)}>{['Pending','Attending','Not Attending','Maybe'].map(x=><option key={x}>{x}</option>)}</select></td><td>{g.suppressed?<span className="danger">Suppressed</span>:g.consent?<span className="good">Recorded consent</span>:<span className="muted">Consent needed</span>}</td></tr>)}
+      </tbody></table>
+      {!visible.length&&<Empty text={guests.length?'No guests match this search.':'No guests yet. Add a guest or import a CSV.'}/>}
+      <p className="muted" style={{padding:'0 18px 14px'}}>CSV columns: name, phone, email, rsvp, consent, consent_source. Use international phone format such as +919876543210. Consent is imported only when explicitly marked true/yes/1 and a source is supplied.</p>
+    </section>
+    {open&&<Modal title="Add guest" close={()=>setOpen(false)}>
+      <label>Event<select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+      <label>Full name<input value={name} onChange={e=>setName(e.target.value)} /></label>
+      <label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/></label>
+      <label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have recorded messaging consent</label>
+      {consent&&<label>Consent source<input value={source} onChange={e=>setSource(e.target.value)} placeholder="e.g. RSVP form, 9 Oct 2026"/></label>}
+      <button className="primary wide" onClick={add}>Save guest</button>
+    </Modal>}
+  </>;
+}
 function Campaigns({events,toast}:{events:Event[];toast:(x:string)=>void}){const [items,setItems]=useState<any[]>([]);const [eventId,setEventId]=useState(events[0]?.id||'');const load=()=>api<{items:any[]}>('/api/campaigns').then(x=>setItems(x.items));useEffect(()=>{load()},[]);const create=async()=>{try{await api('/api/campaigns',{method:'POST',body:JSON.stringify({event_id:eventId,name:'Event reminder'})});await load();toast('Draft campaign created. Review it before confirming.')}catch(e){toast(e instanceof Error?e.message:'Could not create campaign')}};return <><section className="page-top"><div><h2>Campaign review</h2><p>Sending remains disabled until the recipient eligibility preview is confirmed.</p></div><div><select value={eventId} onChange={e=>setEventId(e.target.value)}>{events.map(e=><option value={e.id}>{e.name}</option>)}</select> <button className="primary" onClick={create}>Create draft</button></div></section><section className="panel list">{items.map(c=><CampaignRow key={c.id} c={c} onDone={load} toast={toast}/>)||<Empty text="No campaigns yet."/>}</section></>}
 function CampaignRow({c,onDone,toast}:{c:any;onDone:()=>void;toast:(x:string)=>void}) {
   const [preview,setPreview]=useState<any>(null);
